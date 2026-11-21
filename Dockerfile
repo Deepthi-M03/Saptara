@@ -11,4 +11,4 @@ RUN node scripts/build-web.mjs && npx playwright install chromium
 USER pwuser
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["sh", "-c", "node scripts/migrate.ts && node apps/server/src/main.ts"]
+CMD ["sh", "-c", "node --experimental-strip-types scripts/migrate.ts && node --experimental-strip-types apps/server/src/main.ts"]
