@@ -4,7 +4,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-ui-core && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev --ignore-scripts || npm install --omit=dev
+RUN npm ci --ignore-scripts
 RUN npm install --no-save esbuild@0.25 react@19 react-dom@19
 COPY . .
 RUN node scripts/build-web.mjs && npx playwright install chromium
