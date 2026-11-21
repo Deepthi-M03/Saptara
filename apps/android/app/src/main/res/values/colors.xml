@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="statusBar">#0E1126</color>
+    <color name="navigationBar">#0E1126</color>
+    <color name="background">#0E1126</color>
+    <color name="ic_launcher_background">#141838</color>
+</resources>

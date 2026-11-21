@@ -1,0 +1,25 @@
+{
+  "id": "/app",
+  "name": "Saptara · Jathagam & Matrimony",
+  "short_name": "Saptara",
+  "description": "Horoscope matching, daily predictions and matrimony in English, Tamil and Malayalam.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E1126",
+  "theme_color": "#0E1126",
+  "lang": "en",
+  "categories": ["lifestyle", "social"],
+  "shortcuts": [
+    { "name": "Daily prediction", "url": "/app/daily", "icons": [{ "src": "/icons/app-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Horoscope matching", "url": "/app/matching/new", "icons": [{ "src": "/icons/app-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Talk to an astrologer", "short_name": "Astrologer", "url": "/app/astrologers", "icons": [{ "src": "/icons/app-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Search matches", "url": "/app/search", "icons": [{ "src": "/icons/app-icon-192.png", "sizes": "192x192" }] }
+  ],
+  "icons": [
+    { "src": "/icons/app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/app-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

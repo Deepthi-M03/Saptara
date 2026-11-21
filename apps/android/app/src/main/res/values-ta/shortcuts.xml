@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_daily_short">இன்றைய நேரம்</string>
+    <string name="sc_daily_long">நல்ல நேரம் &amp; ராகு காலம்</string>
+    <string name="sc_astro_short">ஜோதிடர்</string>
+    <string name="sc_astro_long">ஜோதிடரிடம் பேசுங்கள்</string>
+    <string name="sc_match_short">பொருத்தம்</string>
+    <string name="sc_match_long">10 பொருத்தம் பார்</string>
+    <string name="sc_shortlist_short">தேர்வுப் பட்டியல்</string>
+    <string name="sc_shortlist_long">என் தேர்வுப் பட்டியல்</string>
+</resources>

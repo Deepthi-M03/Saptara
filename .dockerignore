@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.*
+!.env.example
+tests/screenshots
+apps/web/dist
+storage
+apps/android
+tests/screenshots
+brand/*.png

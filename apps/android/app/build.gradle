@@ -1,0 +1,53 @@
+// Saptara for Android: a Trusted Web Activity (TWA) that opens the live website full-screen,
+// exactly like the installable web app, with your Play Store listing, icon and splash screen.
+//
+// â–¶ The ONLY lines you must change are in `site` below: your real domain (https only).
+plugins { id 'com.android.application' }
+def site = [
+    hostName       : 'saptara.in',          // â† your domain, without https://
+    launchUrl      : '/app?source=twa',     // page opened when the app starts (source=twa: see docs/PLAY_STORE.md, payments)
+    name           : 'Saptara',
+    themeColor     : '#0E1126',
+    navColor       : '#0E1126',
+    backgroundColor: '#0E1126',
+]
+
+
+android {
+    namespace 'in.saptara.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'in.saptara.app'      // Play Store package name: cannot be changed after the first upload
+        minSdk 23
+        targetSdk 36                        // Google Play requires API 36 for new apps from 31 Aug 2026
+        versionCode 1                       // increase by 1 for every upload
+        versionName '1.0.0'
+
+        manifestPlaceholders = [
+            hostName       : site.hostName,
+            defaultUrl     : "https://${site.hostName}${site.launchUrl}",
+            launcherName   : site.name,
+            themeColor     : site.themeColor,
+            navColor       : site.navColor,
+            backgroundColor: site.backgroundColor,
+        ]
+        resValue 'string', 'app_name', site.name
+        // Long-press the app icon: quick shortcuts straight to these pages
+        resValue 'string', 'shortcut_daily_url', "https://${site.hostName}/app/daily?source=twa"
+        resValue 'string', 'shortcut_astro_url', "https://${site.hostName}/app/astrologers?source=twa"
+        resValue 'string', 'shortcut_match_url', "https://${site.hostName}/app/matching/new?source=twa"
+        resValue 'string', 'shortcut_shortlist_url', "https://${site.hostName}/app/shortlist?source=twa"
+        resValue 'string', 'asset_statements', """[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "web", "site": "https://${site.hostName}" } }]"""
+    }
+
+    buildTypes {
+        release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
+

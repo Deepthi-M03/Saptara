@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-icon shortcuts (long-press the Saptara icon). Each opens the page inside the app.
+     The URLs come from build.gradle (site.hostName), so change your domain only there. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="daily" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_daily_short" android:shortcutLongLabel="@string/sc_daily_long">
+        <intent android:action="android.intent.action.VIEW" android:data="@string/shortcut_daily_url"
+            android:targetPackage="in.saptara.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="astrologer" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_astro_short" android:shortcutLongLabel="@string/sc_astro_long">
+        <intent android:action="android.intent.action.VIEW" android:data="@string/shortcut_astro_url"
+            android:targetPackage="in.saptara.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="porutham" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_match_short" android:shortcutLongLabel="@string/sc_match_long">
+        <intent android:action="android.intent.action.VIEW" android:data="@string/shortcut_match_url"
+            android:targetPackage="in.saptara.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="shortlist" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_shortlist_short" android:shortcutLongLabel="@string/sc_shortlist_long">
+        <intent android:action="android.intent.action.VIEW" android:data="@string/shortcut_shortlist_url"
+            android:targetPackage="in.saptara.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+</shortcuts>

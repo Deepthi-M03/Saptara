@@ -1,0 +1,47 @@
+{
+  "name": "saptara",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node apps/server/src/main.ts",
+    "dev": "node scripts/build-web.mjs --dev && node --watch apps/server/src/main.ts",
+    "build:web": "node scripts/build-web.mjs",
+    "migrate": "node scripts/migrate.ts",
+    "admin:create": "node scripts/create-admin.ts",
+    "vapid:keys": "node apps/server/src/webpush.ts --keys",
+    "docs:api": "node scripts/gen-api-docs.ts",
+    "test": "npm run test:unit && npm run test:api && npm run test:e2e",
+    "test:unit": "node --test packages/astro-engine/test/*.test.ts packages/payments/test/*.test.ts apps/server/test/*.test.ts",
+    "test:db": "bash scripts/test-db.sh",
+    "test:api": "node --test --test-concurrency=1 tests/api.test.ts",
+    "test:e2e": "node scripts/build-web.mjs && node tests/browser.e2e.ts",
+    "typecheck": "tsc -p packages/astro-engine --noEmit && tsc -p packages/payments --noEmit && tsc -p apps/server --noEmit",
+    "brand": "python3 scripts/build_brand.py brand apps/android/app/src/main/res"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sharp": "^0.34.0",
+    "playwright": "^1.50.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "sharp@0.35.5": true,
+    "sharp@0.34.5": true
+  }
+}

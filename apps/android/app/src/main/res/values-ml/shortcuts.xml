@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_daily_short">ഇന്നത്തെ സമയം</string>
+    <string name="sc_daily_long">നല്ല സമയം &amp; രാഹുകാലം</string>
+    <string name="sc_astro_short">ജ്യോതിഷി</string>
+    <string name="sc_astro_long">ജ്യോതിഷിയോട് സംസാരിക്കുക</string>
+    <string name="sc_match_short">പൊരുത്തം</string>
+    <string name="sc_match_long">10 പൊരുത്തം നോക്കുക</string>
+    <string name="sc_shortlist_short">ഷോർട്ട്‌ലിസ്റ്റ്</string>
+    <string name="sc_shortlist_long">എന്റെ ഷോർട്ട്‌ലിസ്റ്റ്</string>
+</resources>

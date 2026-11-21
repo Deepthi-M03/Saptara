@@ -1,0 +1,2 @@
+ALTER TABLE "MatrimonyProfile"
+ADD COLUMN "createdBy" VARCHAR(20) NOT NULL DEFAULT 'SELF';

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_daily_short">Today\'s times</string>
+    <string name="sc_daily_long">Nalla Neram &amp; Rahu Kalam</string>
+    <string name="sc_astro_short">Astrologer</string>
+    <string name="sc_astro_long">Talk to an astrologer</string>
+    <string name="sc_match_short">Porutham</string>
+    <string name="sc_match_long">Check 10 porutham</string>
+    <string name="sc_shortlist_short">Shortlist</string>
+    <string name="sc_shortlist_long">My shortlisted profiles</string>
+</resources>

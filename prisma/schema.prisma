@@ -1,0 +1,869 @@
+// Saptara data model.
+// Money is always integer paise. All IDs are UUIDs (no sequential IDs, which deters scraping).
+// Constraints Prisma cannot express (partial unique indexes, CHECKs) live in
+// migrations/0001_init/migration.sql and are marked "SQL-only" below.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── enums ─────────────────────────────
+
+enum Role {
+  USER
+  SUPPORT
+  MODERATOR
+  FINANCE
+  ADMIN
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DELETION_REQUESTED
+  DELETED
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  OTHER
+}
+
+enum Language {
+  en
+  ta
+  ml
+}
+
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+  RESET_PASSWORD
+  CHANGE_MOBILE
+  DELETE_ACCOUNT
+}
+
+enum OtpChannel {
+  SMS
+  EMAIL
+}
+
+enum MatchingTradition {
+  TAMIL
+  KERALA
+}
+
+enum AnalysisStatus {
+  INVALID_INPUT // engine rejected input: never billable
+  AWAITING_PAYMENT
+  PAID
+}
+
+enum ProductCode {
+  DAILY_PREDICTION
+  MATCH_ANALYSIS
+  LEGACY_SEARCH
+  AI_MATRIMONY
+}
+
+enum BillingType {
+  ONE_TIME
+  MONTHLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED // cancelled immediately (e.g. refund)
+  UPGRADED // superseded by a higher plan
+}
+
+enum OrderStatus {
+  CREATED
+  ATTEMPTED
+  PAID
+  FAILED
+  EXPIRED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum TransactionStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum ProfileStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum Visibility {
+  EVERYONE_SIGNED_IN
+  SUBSCRIBERS
+  ACCEPTED_INTERESTS
+  ONLY_ME
+}
+
+enum MaritalStatus {
+  NEVER_MARRIED
+  DIVORCED
+  WIDOWED
+  AWAITING_DIVORCE
+  ANNULLED
+}
+
+enum InterestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+enum ListKind {
+  SHORTLIST
+  FAVOURITE
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  ACTION_TAKEN
+  DISMISSED
+}
+
+enum TicketStatus {
+  OPEN
+  WAITING_ON_USER
+  RESOLVED
+  CLOSED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum ConsentPurpose {
+  TERMS_AND_PRIVACY
+  ASTROLOGY_PROCESSING
+  MATRIMONY_PROFILE_VISIBILITY
+  SENSITIVE_FIELDS_DISPLAY
+  AI_ANALYSIS
+  MARKETING
+}
+
+// ───────────────────────────── identity ─────────────────────────────
+
+model User {
+  id                String        @id @default(uuid()) @db.Uuid
+  fullName          String        @db.VarChar(120)
+  email             String?       @unique @db.VarChar(254) // stored lower-cased
+  emailVerifiedAt   DateTime?
+  mobile            String?       @unique @db.VarChar(16) // E.164, e.g. +919876543210
+  mobileVerifiedAt  DateTime?
+  passwordHash      String?       // argon2id; null for OTP-only accounts
+  status            AccountStatus @default(PENDING_VERIFICATION)
+  preferredLanguage Language      @default(en)
+  totpSecretEnc     String? // admins only, encrypted at rest
+  lastLoginAt       DateTime?
+  deletionRequestedAt DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+
+  roles             UserRole[]
+  sessions          UserSession[]
+  birthDetails      UserBirthDetails?
+  horoscopeProfile  HoroscopeProfile?
+  predictions       HoroscopePrediction[]
+  analyses          HoroscopeAnalysis[]
+  matrimonyProfile  MatrimonyProfile?
+  subscriptions     UserSubscription[]
+  orders            PaymentOrder[]
+  invoices          Invoice[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
+  consents          ConsentRecord[]
+  tickets           SupportTicket[]
+  reportsFiled      UserReport[]          @relation("reporter")
+  shortlists        ShortlistedProfile[]
+  blocksMade        UserBlock[]           @relation("blocker")
+  blocksReceived    UserBlock[]           @relation("blocked")
+  aiUsage           AiUsage[]
+  auditLogs         AdminAuditLog[]
+
+  @@index([status, createdAt])
+}
+
+model UserRole {
+  userId    String   @db.Uuid
+  role      Role
+  grantedBy String?  @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, role])
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique // sha256 of the refresh token; token itself never stored
+  userAgent        String?   @db.VarChar(400)
+  ip               String?   @db.VarChar(45)
+  platform         String?   @db.VarChar(16) // web | android | ios
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model OtpVerification {
+  id         String     @id @default(uuid()) @db.Uuid
+  target     String     @db.VarChar(254) // mobile (E.164) or email
+  channel    OtpChannel
+  purpose    OtpPurpose
+  codeHash   String // HMAC of the code; plain code never stored
+  attempts   Int        @default(0) // SQL CHECK attempts <= 5
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?    @db.VarChar(45)
+  createdAt  DateTime   @default(now())
+
+  @@index([target, purpose, createdAt])
+}
+
+model ConsentRecord {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  purpose       ConsentPurpose
+  granted       Boolean
+  noticeVersion String         @db.VarChar(20)
+  language      Language
+  ip            String?        @db.VarChar(45)
+  createdAt     DateTime       @default(now()) // append-only history; latest row wins
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+}
+
+// ───────────────────────────── jathagam ─────────────────────────────
+
+model UserBirthDetails {
+  userId        String   @id @db.Uuid
+  gender        Gender
+  dateOfBirth   DateTime @db.Date
+  birthTime     DateTime @db.Time(0) // local clock time at birthplace
+  birthTimeKnown Boolean @default(true)
+  placeName     String   @db.VarChar(160)
+  country       String   @db.VarChar(2) // ISO-3166 alpha-2
+  state         String   @db.VarChar(80)
+  district      String   @db.VarChar(80)
+  latitude      Decimal  @db.Decimal(8, 5)
+  longitude     Decimal  @db.Decimal(8, 5)
+  timezone      String   @db.VarChar(40) // IANA, e.g. Asia/Kolkata
+  geocodeSource String   @db.VarChar(40)
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Computed chart. Rebuilt whenever birth details change (engineVersion tracks the algorithm).
+model HoroscopeProfile {
+  userId        String   @id @db.Uuid
+  rasi          Int      @db.SmallInt // 1..12 (SQL CHECK)
+  nakshatra     Int      @db.SmallInt // 1..27 (SQL CHECK)
+  pada          Int      @db.SmallInt // 1..4  (SQL CHECK)
+  lagna         Int?     @db.SmallInt
+  ayanamsa      String   @db.VarChar(20) @default("LAHIRI")
+  chart         Json // planet longitudes, houses, dasha periods
+  engineVersion String   @db.VarChar(20)
+  computedAt    DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One purchased daily prediction. ₹1 buys exactly one (user, date).
+model HoroscopePrediction {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  forDate        DateTime     @db.Date // calendar date in Asia/Kolkata
+  rasi           Int          @db.SmallInt
+  nakshatra      Int          @db.SmallInt
+  content        Json // { general, career, finance, family, health, luckyColour, luckyNumber } per language
+  inputs         Json // the computed transit facts the text was written from
+  aiGenerated    Boolean      @default(false)
+  orderId        String?      @unique @db.Uuid
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order          PaymentOrder? @relation(fields: [orderId], references: [id])
+
+  @@unique([userId, forDate])
+}
+
+model HoroscopeAnalysis {
+  id            String            @id @default(uuid()) @db.Uuid
+  userId        String            @db.Uuid
+  tradition     MatchingTradition
+  bride         Json // { name, dob, time, place, lat, lon, tz, rasi, nakshatra, pada }
+  groom         Json
+  status        AnalysisStatus
+  result        Json? // full engine output; only returned to the client when status = PAID
+  score         Decimal?          @db.Decimal(4, 1)
+  maxScore      Int?              @db.SmallInt
+  explanation   Json? // AI/template prose per language
+  engineVersion String            @db.VarChar(20)
+  errorCode     String?           @db.VarChar(40)
+  createdAt     DateTime          @default(now())
+  paidAt        DateTime?
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders        PaymentOrder[]
+  reports       HoroscopeReport[]
+
+  @@index([userId, createdAt])
+}
+
+model HoroscopeReport {
+  id          String            @id @default(uuid()) @db.Uuid
+  analysisId  String?           @db.Uuid
+  userId      String            @db.Uuid
+  kind        String            @db.VarChar(30) // MATCHING | BIRTH_CHART | DAILY
+  language    Language
+  storageKey  String            @db.VarChar(300) // private bucket key; served via signed URL
+  sha256      String            @db.Char(64)
+  templateId  String?           @db.Uuid
+  createdAt   DateTime          @default(now())
+  analysis    HoroscopeAnalysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model ReportTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String   @db.VarChar(30)
+  language  Language
+  version   Int
+  html      String
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([kind, language, version])
+}
+
+// ───────────────────────────── matrimony ─────────────────────────────
+
+model MatrimonyProfile {
+  id               String        @id @default(uuid()) @db.Uuid
+  userId           String        @unique @db.Uuid
+  publicCode       String        @unique @db.VarChar(10) // e.g. SPT7K2Q9 shown to members
+  createdBy        String        @default("SELF") @db.VarChar(20)
+  status           ProfileStatus @default(DRAFT)
+  verifiedAt       DateTime?
+  displayName      String        @db.VarChar(80)
+  gender           Gender
+  dateOfBirth      DateTime      @db.Date // never exposed; API returns age only
+  heightCm         Int           @db.SmallInt
+  maritalStatus    MaritalStatus
+  religion         String?       @db.VarChar(40)
+  community        String?       @db.VarChar(80)
+  motherTongue     String        @db.VarChar(30)
+  country          String        @db.VarChar(2)
+  state            String        @db.VarChar(80)
+  district         String        @db.VarChar(80)
+  currentCity      String        @db.VarChar(80)
+  qualification    String        @db.VarChar(80)
+  institution      String?       @db.VarChar(160)
+  fieldOfStudy     String?       @db.VarChar(80)
+  occupation       String        @db.VarChar(80)
+  employer         String?       @db.VarChar(120)
+  annualIncomeLakh Int?          @db.SmallInt
+  fatherOccupation String?       @db.VarChar(80)
+  motherOccupation String?       @db.VarChar(80)
+  siblings         String?       @db.VarChar(200)
+  familyBackground String?       @db.VarChar(1000)
+  aboutMe          String?       @db.VarChar(2000)
+  lifestyle        Json? // { diet, smoking, drinking, … } voluntarily provided only
+  profileVisibility Visibility   @default(EVERYONE_SIGNED_IN)
+  photoVisibility  Visibility    @default(SUBSCRIBERS)
+  showSensitive    Boolean       @default(false) // religion/community/income shown only if true (+ consent)
+  completeness     Int           @default(0) @db.SmallInt
+  rejectionReason  String?       @db.VarChar(400)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  deletedAt        DateTime?
+  pausedAt         DateTime?
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preference       MatrimonyPreference?
+  photos           ProfilePhoto[]
+  interestsSent    ProfileInterest[] @relation("sender")
+  interestsGot     ProfileInterest[] @relation("receiver")
+  listedBy         ShortlistedProfile[]
+  recommendationsFor MatchRecommendation[] @relation("recFor")
+  recommendedIn    MatchRecommendation[]   @relation("recCandidate")
+  reportsAgainst   UserReport[]
+
+  @@index([status, gender, dateOfBirth])
+  @@index([status, gender, state, district])
+  @@index([status, gender, heightCm])
+}
+
+model MatrimonyPreference {
+  profileId      String   @id @db.Uuid
+  ageMin         Int      @db.SmallInt
+  ageMax         Int      @db.SmallInt
+  heightMinCm    Int?     @db.SmallInt
+  heightMaxCm    Int?     @db.SmallInt
+  maritalStatuses MaritalStatus[]
+  qualifications String[]
+  occupations    String[]
+  states         String[]
+  districts      String[]
+  motherTongues  String[]
+  religions      String[] // only applied as a filter the user chose
+  notes          String?  @db.VarChar(1000)
+  updatedAt      DateTime @updatedAt
+  profile        MatrimonyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model ProfilePhoto {
+  id          String           @id @default(uuid()) @db.Uuid
+  profileId   String           @db.Uuid
+  storageKey  String           @db.VarChar(300)
+  isPrimary   Boolean          @default(false) // SQL-only: one primary per profile
+  sortOrder   Int              @default(0) @db.SmallInt
+  status      ProfileStatus    @default(PENDING_REVIEW)
+  width       Int
+  height      Int
+  createdAt   DateTime         @default(now())
+  deletedAt   DateTime?
+  profile     MatrimonyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, sortOrder])
+}
+
+model ProfileInterest {
+  id          String         @id @default(uuid()) @db.Uuid
+  senderId    String         @db.Uuid
+  receiverId  String         @db.Uuid
+  status      InterestStatus @default(PENDING)
+  message     String?        @db.VarChar(500)
+  respondedAt DateTime?
+  createdAt   DateTime       @default(now())
+  sender      MatrimonyProfile @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver    MatrimonyProfile @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId]) // + SQL CHECK sender <> receiver
+  @@index([receiverId, status, createdAt])
+}
+
+model ShortlistedProfile {
+  userId    String           @db.Uuid
+  profileId String           @db.Uuid
+  kind      ListKind
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile   MatrimonyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([userId, profileId, kind])
+}
+
+model UserBlock {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model MatchRecommendation {
+  id          String           @id @default(uuid()) @db.Uuid
+  forProfileId String          @db.Uuid
+  candidateId String           @db.Uuid
+  score       Decimal          @db.Decimal(5, 2)
+  factors     Json // [{ factor: "education", weight, matched, detail }]
+  explanation Json? // per-language sentence(s) generated from factors
+  modelVersion String          @db.VarChar(30)
+  dismissedAt DateTime?
+  createdAt   DateTime         @default(now())
+  forProfile  MatrimonyProfile @relation("recFor", fields: [forProfileId], references: [id], onDelete: Cascade)
+  candidate   MatrimonyProfile @relation("recCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([forProfileId, candidateId, modelVersion])
+  @@index([forProfileId, score])
+}
+
+model AiAnalysis {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  kind        String   @db.VarChar(40) // PROFILE_SUGGESTIONS | PREFERENCE_ANALYSIS | MATCH_EXPLANATION | DAILY_TEXT
+  subjectId   String?  @db.Uuid
+  input       Json
+  output      Json
+  valid       Boolean // passed output validation
+  createdAt   DateTime @default(now())
+
+  @@index([userId, kind, createdAt])
+}
+
+model AiUsage {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @db.Uuid
+  provider     String   @db.VarChar(20)
+  model        String   @db.VarChar(60)
+  feature      String   @db.VarChar(40)
+  inputTokens  Int
+  outputTokens Int
+  costMicroUsd BigInt
+  latencyMs    Int
+  ok           Boolean
+  createdAt    DateTime @default(now())
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────────── billing ─────────────────────────────
+
+/// Catalogue of everything sellable (both one-time products and monthly plans).
+model SubscriptionPlan {
+  code         ProductCode @id
+  billingType  BillingType
+  pricePaise   Int // SQL CHECK > 0
+  periodDays   Int? // 30 for monthly
+  tier         Int          @default(0) @db.SmallInt // LEGACY=1, AI=2 for upgrade ordering
+  razorpayPlanId String?    @db.VarChar(40) // for optional auto-renew
+  isActive     Boolean      @default(true)
+  names        Json // { en, ta, ml }
+  features     Json // { en: [..], ta: [..], ml: [..] }
+  updatedAt    DateTime     @updatedAt
+  subscriptions UserSubscription[]
+  orders       PaymentOrder[]
+}
+
+model UserSubscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @db.Uuid
+  planCode               ProductCode
+  status                 SubscriptionStatus
+  startsAt               DateTime
+  expiresAt              DateTime
+  autoRenew              Boolean            @default(false)
+  razorpaySubscriptionId String?            @unique @db.VarChar(40)
+  cancelledAt            DateTime?
+  remindedAt             DateTime?
+  orderId                String?            @unique @db.Uuid
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                   SubscriptionPlan   @relation(fields: [planCode], references: [code])
+  order                  PaymentOrder?      @relation(fields: [orderId], references: [id])
+
+  @@index([userId, status, expiresAt])
+  @@index([status, expiresAt]) // expiry sweeper
+}
+
+model DiscountCode {
+  code          String        @id @db.VarChar(30)
+  percentOff    Int?          @db.SmallInt
+  amountOffPaise Int?
+  appliesTo     ProductCode[]
+  maxRedemptions Int?
+  redeemed      Int           @default(0)
+  validFrom     DateTime
+  validUntil    DateTime
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+}
+
+model PaymentOrder {
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @db.Uuid
+  productCode      ProductCode
+  /// What the purchase unlocks: analysis id, ISO date for daily prediction, or plan period key.
+  targetRef        String      @db.VarChar(64)
+  idempotencyKey   String      @db.VarChar(64)
+  amountPaise      Int // final amount charged (after discount / upgrade credit)
+  listPricePaise   Int
+  creditPaise      Int         @default(0)
+  discountCode     String?     @db.VarChar(30)
+  currency         String      @default("INR") @db.Char(3)
+  status           OrderStatus @default(CREATED)
+  gateway          String      @default("razorpay") @db.VarChar(16)
+  gatewayOrderId   String?     @unique @db.VarChar(40)
+  analysisId       String?     @db.Uuid
+  fulfilledAt      DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  user             User        @relation(fields: [userId], references: [id])
+  plan             SubscriptionPlan @relation(fields: [productCode], references: [code])
+  analysis         HoroscopeAnalysis? @relation(fields: [analysisId], references: [id])
+  transactions     PaymentTransaction[]
+  invoice          Invoice?
+  prediction       HoroscopePrediction?
+  subscription     UserSubscription?
+  refunds          Refund[]
+
+  @@unique([userId, idempotencyKey])
+  // SQL-only: UNIQUE (userId, productCode, targetRef) WHERE status IN ('CREATED','ATTEMPTED','PAID')
+  //   → at most one live order per thing being bought: the core "never charge twice" guarantee.
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model PaymentTransaction {
+  id               String            @id @default(uuid()) @db.Uuid
+  orderId          String            @db.Uuid
+  gatewayPaymentId String            @unique @db.VarChar(40)
+  status           TransactionStatus
+  method           String?           @db.VarChar(20) // upi | card | netbanking | wallet
+  vpaMasked        String?           @db.VarChar(80) // e.g. ab***@okicici — never full card data
+  cardLast4        String?           @db.Char(4)
+  cardNetwork      String?           @db.VarChar(20)
+  bank             String?           @db.VarChar(40)
+  amountPaise      Int
+  feePaise         Int?
+  taxPaise         Int?
+  errorCode        String?           @db.VarChar(60)
+  errorDescription String?           @db.VarChar(400)
+  signatureVerified Boolean          @default(false)
+  raw              Json // gateway payment entity (no secrets)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  order            PaymentOrder      @relation(fields: [orderId], references: [id])
+  refunds          Refund[]
+
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@index([method, createdAt])
+}
+
+model PaymentWebhook {
+  id          String    @id @default(uuid()) @db.Uuid
+  gateway     String    @db.VarChar(16)
+  eventId     String    @db.VarChar(60) // x-razorpay-event-id
+  eventType   String    @db.VarChar(60)
+  signatureOk Boolean
+  payload     Json
+  processedAt DateTime?
+  error       String?   @db.VarChar(400)
+  receivedAt  DateTime  @default(now())
+
+  @@unique([gateway, eventId]) // replayed webhooks are ignored
+  @@index([eventType, receivedAt])
+}
+
+model Invoice {
+  id           String       @id @default(uuid()) @db.Uuid
+  number       String       @unique @db.VarChar(30) // SPT/2026-27/000123 (gapless per FY via sequence)
+  orderId      String       @unique @db.Uuid
+  userId       String       @db.Uuid
+  billedName   String       @db.VarChar(120)
+  taxablePaise Int
+  gstPaise     Int
+  totalPaise   Int
+  gstin        String?      @db.VarChar(15)
+  storageKey   String?      @db.VarChar(300)
+  issuedAt     DateTime     @default(now())
+  order        PaymentOrder @relation(fields: [orderId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([userId, issuedAt])
+}
+
+model Refund {
+  id              String        @id @default(uuid()) @db.Uuid
+  orderId         String        @db.Uuid
+  transactionId   String        @db.Uuid
+  gatewayRefundId String?       @unique @db.VarChar(40)
+  amountPaise     Int
+  reason          String        @db.VarChar(200)
+  status          RefundStatus  @default(PENDING)
+  initiatedBy     String?       @db.Uuid // admin user id, null = system (duplicate auto-refund)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  order           PaymentOrder  @relation(fields: [orderId], references: [id])
+  transaction     PaymentTransaction @relation(fields: [transactionId], references: [id])
+
+  @@index([status, createdAt])
+}
+
+// ───────────────────────────── engagement & ops ─────────────────────────────
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  type      String   @db.VarChar(40) // PAYMENT_SUCCESS | INTEREST_RECEIVED | SUB_EXPIRING | …
+  title     Json // per language
+  body      Json
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model NotificationPreference {
+  userId  String              @db.Uuid
+  type    String              @db.VarChar(40)
+  channel NotificationChannel
+  enabled Boolean
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type, channel])
+}
+
+model PushToken {
+  token     String   @id @db.VarChar(200)
+  userId    String   @db.Uuid
+  platform  String   @db.VarChar(10)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model UserReport {
+  id          String           @id @default(uuid()) @db.Uuid
+  reporterId  String           @db.Uuid
+  profileId   String           @db.Uuid
+  reason      String           @db.VarChar(40) // FAKE | HARASSMENT | MARRIED | SCAM | INAPPROPRIATE_PHOTO | OTHER
+  details     String?          @db.VarChar(1000)
+  status      ReportStatus     @default(OPEN)
+  resolvedBy  String?          @db.Uuid
+  resolution  String?          @db.VarChar(400)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  reporter    User             @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  profile     MatrimonyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model SupportTicket {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @db.Uuid
+  subject   String          @db.VarChar(160)
+  category  String          @db.VarChar(30) // PAYMENT | ACCOUNT | MATRIMONY | JATHAGAM | GRIEVANCE
+  status    TicketStatus    @default(OPEN)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  SupportMessage[]
+
+  @@index([status, createdAt])
+}
+
+model SupportMessage {
+  id        String        @id @default(uuid()) @db.Uuid
+  ticketId  String        @db.Uuid
+  authorId  String        @db.Uuid
+  isStaff   Boolean
+  body      String        @db.VarChar(4000)
+  createdAt DateTime      @default(now())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model AdminAuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @db.Uuid
+  action    String   @db.VarChar(60) // REFUND_ISSUED | PROFILE_APPROVED | PRICE_CHANGED | …
+  targetType String  @db.VarChar(40)
+  targetId  String   @db.VarChar(64)
+  before    Json?
+  after     Json?
+  ip        String?  @db.VarChar(45)
+  createdAt DateTime @default(now()) // SQL-only: UPDATE/DELETE blocked by trigger (append-only)
+  actor     User     @relation(fields: [actorId], references: [id])
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+}
+
+model ContentBlock {
+  key       String   @id @db.VarChar(80) // home.hero, faq.payments.1, banner.diwali …
+  kind      String   @db.VarChar(20) // PAGE | BANNER | FAQ | BLOG | ANNOUNCEMENT
+  content   Json // per language
+  published Boolean  @default(false)
+  sortOrder Int      @default(0)
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+model AppSetting {
+  key       String   @id @db.VarChar(80) // ai.provider, ai.monthlyBudgetUsd, ai.enabled …
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+// ───────────────────────────── added in migration 0002 ─────────────────────────────
+
+model MemberMessage {
+  id              String    @id @default(uuid()) @db.Uuid
+  interestId      String    @db.Uuid
+  senderProfileId String    @db.Uuid
+  body            String    @db.VarChar(2000)
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([interestId, createdAt])
+}
+
+model ContactMessage {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @db.VarChar(120)
+  email     String?      @db.VarChar(254)
+  mobile    String?      @db.VarChar(16)
+  subject   String       @db.VarChar(160)
+  body      String       @db.VarChar(4000)
+  status    TicketStatus @default(OPEN)
+  ip        String?      @db.VarChar(45)
+  createdAt DateTime     @default(now())
+}
+
+model ProfileView {
+  viewerId  String   @db.Uuid
+  profileId String   @db.Uuid
+  day       DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@id([viewerId, profileId, day])
+  @@index([viewerId, day])
+}
+
+model WebPushSubscription {
+  endpoint  String   @id @db.VarChar(600)
+  userId    String   @db.Uuid
+  p256dh    String   @db.VarChar(200)
+  auth      String   @db.VarChar(60)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+// Also in 0002: UserSubscription.remindedAt (DateTime?), DB defaults for every id/updatedAt.
